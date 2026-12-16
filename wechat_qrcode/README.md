@@ -138,4 +138,4 @@ try {
 
 本库自身代码使用 MIT 许可证，详见 [LICENSE](./LICENSE)。
 
-库中包含或链接微信 QRCode、ZXing、OpenCV、Protobuf 及 Caffe 模型。再分发前请阅读 [NOTICE](./NOTICE)、源码仓库根目录的 `THIRD_PARTY_NOTICES/` 和 `third_party_licenses/`，并确认来源代码及模型的授权口径。
+库中包含或链接微信 QRCode、ZXing、OpenCV、Protobuf 及 Caffe 模型，其中微信 QRCode 代码来自 [opencv_contrib 的 wechat_qrcode 模块](https://github.com/opencv/opencv_contrib/tree/4.x/modules/wechat_qrcode)，Caffe 模型来自 [WeChatCV/opencv_3rdparty](https://github.com/WeChatCV/opencv_3rdparty)。再分发前请阅读 [THIRD_PARTY_NOTICE.md](./src/main/resources/rawfile/third_party/THIRD_PARTY_NOTICE.md) 和 [THIRD_PARTY_LICENSES.md](./src/main/resources/rawfile/third_party/THIRD_PARTY_LICENSES.md)，并确认 Caffe 模型的再分发条件。
