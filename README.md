@@ -26,7 +26,7 @@ OpenHarmony ohpm 环境配置等更多内容，请参考[如何安装 OpenHarmon
 - `PixelMap` 输入支持 `RGBA_8888`、`BGRA_8888`、`RGB_888`；灰度图请使用 `GRAY_8` 原始帧。
 - 当前不处理图片旋转、镜像和 EXIF 方向，也不提供相机预览、相册选图或图片 URI 解码。
 
-> API 12 的运行时兼容性仍需在对应设备或模拟器上补测，验证情况见 [CHANGELOG.md](./CHANGELOG.md)。
+> API 12 的运行时兼容性仍需在对应设备或模拟器上补测，验证情况见 [CHANGELOG.md](./wechat_qrcode/CHANGELOG.md)。
 
 ## 快速开始
 
@@ -132,10 +132,10 @@ try {
 }
 ```
 
-更完整的原始帧、裁剪和错误处理示例见 [example/usage.md](./example/usage.md)。版本变化见 [CHANGELOG.md](./CHANGELOG.md)。
+更完整的原始帧、裁剪和错误处理示例见 [wechat_qrcode/example/usage.md](./wechat_qrcode/example/usage.md)。版本变化见 [CHANGELOG.md](./wechat_qrcode/CHANGELOG.md)。
 
 ## 许可与第三方声明
 
 本库自身代码使用 MIT 许可证，详见 [LICENSE](./LICENSE)。
 
-库中包含或链接微信 QRCode、ZXing、OpenCV、Protobuf 及 Caffe 模型。再分发前请阅读 [NOTICE](./NOTICE)、源码仓库根目录的 `THIRD_PARTY_NOTICES/` 和 `third_party_licenses/`，并确认来源代码及模型的授权口径。
+库中包含或链接微信 QRCode、ZXing、OpenCV、Protobuf 及 Caffe 模型。再分发前请阅读 [NOTICE](./wechat_qrcode/NOTICE)、源码仓库根目录的 `THIRD_PARTY_NOTICES/` 和 `third_party_licenses/`，并确认来源代码及模型的授权口径。
