@@ -26,8 +26,6 @@ OpenHarmony ohpm 环境配置等更多内容，请参考[如何安装 OpenHarmon
 - `PixelMap` 输入支持 `RGBA_8888`、`BGRA_8888`、`RGB_888`；灰度图请使用 `GRAY_8` 原始帧。
 - 当前不处理图片旋转、镜像和 EXIF 方向，也不提供相机预览、相册选图或图片 URI 解码。
 
-> API 12 的运行时兼容性仍需在对应设备或模拟器上补测，验证情况见 [CHANGELOG.md](./wechat_qrcode/CHANGELOG.md)。
-
 ## 快速开始
 
 ```ts
