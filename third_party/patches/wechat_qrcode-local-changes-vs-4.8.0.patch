@@ -1,0 +1,277 @@
+diff --git a/modules/wechat_qrcode/src/decodermgr.cpp b/modules/wechat_qrcode/src/decodermgr.cpp
+--- a/modules/wechat_qrcode/src/decodermgr.cpp
++++ b/modules/wechat_qrcode/src/decodermgr.cpp
+@@ -23,6 +23,11 @@
+     int height = src.rows;
+     if (width <= 20 || height <= 20)
+         return -1;  // image data is not enough for providing reliable results
++    CV_Assert(src.type() == CV_8UC1);
++    // The ZXing luminance source below assumes tightly packed rows.
++    if (!src.isContinuous() || src.step[0] != static_cast<size_t>(width)) {
++        src = src.clone();
++    }
+ 
+     std::vector<uint8_t> scaled_img_data(src.data, src.data + width * height);
+     zxing::ArrayRef<uint8_t> scaled_img_zx =
+\ No newline at end of file
+@@ -33,7 +38,7 @@
+     decode_hints_.setUseNNDetector(use_nn_detector);
+ 
+     Ref<ImgSource> source;
+-    qbarUicomBlock_ = new UnicomBlock(width, height);
++    qbarUicomBlock_ = new UnicomBlock(height, width);
+ 
+     // Four Binarizers
+     int tryBinarizeTime = 4;
+\ No newline at end of file
+diff --git a/modules/wechat_qrcode/src/wechat_qrcode.cpp b/modules/wechat_qrcode/src/wechat_qrcode.cpp
+--- a/modules/wechat_qrcode/src/wechat_qrcode.cpp
++++ b/modules/wechat_qrcode/src/wechat_qrcode.cpp
+@@ -5,7 +5,7 @@
+ // Tencent is pleased to support the open source community by making WeChat QRCode available.
+ // Copyright (C) 2020 THL A29 Limited, a Tencent company. All rights reserved.
+ #include "precomp.hpp"
+-#include "opencv2/wechat_qrcode.hpp"
++#include "wechat_qrcode.hpp"
+ #include "decodermgr.hpp"
+ #include "detector/align.hpp"
+ #include "detector/ssd_detector.hpp"
+@@ -54,8 +54,8 @@
+     if (!detector_caffe_model_path.empty() && !detector_prototxt_path.empty()) {
+         // initialize detector model (caffe)
+         p->use_nn_detector_ = true;
+-        CV_Assert(utils::fs::exists(detector_prototxt_path));
+-        CV_Assert(utils::fs::exists(detector_caffe_model_path));
++//        CV_Assert(utils::fs::exists(detector_prototxt_path));
++//        CV_Assert(utils::fs::exists(detector_caffe_model_path));
+         p->detector_ = make_shared<SSDDetector>();
+         auto ret = p->detector_->init(detector_prototxt_path, detector_caffe_model_path);
+         CV_Assert(ret == 0);
+@@ -70,8 +70,8 @@
+     if (!super_resolution_prototxt_path.empty() && !super_resolution_caffe_model_path.empty()) {
+         p->use_nn_sr_ = true;
+         // initialize dnn model (caffe format)
+-        CV_Assert(utils::fs::exists(super_resolution_prototxt_path));
+-        CV_Assert(utils::fs::exists(super_resolution_caffe_model_path));
++//        CV_Assert(utils::fs::exists(super_resolution_prototxt_path));
++//        CV_Assert(utils::fs::exists(super_resolution_caffe_model_path));
+         auto ret = p->super_resolution_model_->init(super_resolution_prototxt_path,
+                                                     super_resolution_caffe_model_path);
+         CV_Assert(ret == 0);
+@@ -96,18 +96,19 @@
+         input_img = img.getMat();
+     }
+     auto candidate_points = p->detect(input_img);
++    
++    // add
++    if (candidate_points.size() > 3) {
++        candidate_points.erase(candidate_points.begin() + 3, candidate_points.end());
++    }
++    
+     auto res_points = vector<Mat>();
+     auto ret = p->decode(input_img, candidate_points, res_points);
+-    // opencv type convert
+-    vector<Mat> tmp_points;
+     if (points.needed()) {
+-        for (size_t i = 0; i < res_points.size(); i++) {
+-            Mat tmp_point;
+-            tmp_points.push_back(tmp_point);
+-            res_points[i].convertTo(((OutputArray)tmp_points[i]), CV_32FC2);
+-        }
+-        points.createSameSize(tmp_points, CV_32FC2);
+-        points.assign(tmp_points);
++        // Keep the original 4x2 CV_32F layout: each row is one (x, y) corner.
++        const vector<Mat>& output_points = ret.empty() ? candidate_points : res_points;
++        points.createSameSize(output_points, CV_32F);
++        points.assign(output_points);
+     }
+     return ret;
+ }
+@@ -129,6 +130,7 @@
+         return vector<string>();
+     }
+     vector<string> decode_results;
++    vector<vector<Point2f>> check_points;
+     for (auto& point : candidate_points) {
+         Mat cropped_img;
+         Align aligner;
+@@ -142,45 +144,69 @@
+         for (auto cur_scale : scale_list) {
+             Mat scaled_img =
+                 super_resolution_model_->processImageScale(cropped_img, cur_scale, use_nn_sr_);
+-            string result;
+             DecoderMgr decodemgr;
+-            vector<vector<Point2f>> zxing_points, check_points;
+-            auto ret = decodemgr.decodeImage(scaled_img, use_nn_detector_, decode_results, zxing_points);
++            vector<string> candidate_results;
++            vector<vector<Point2f>> zxing_points;
++            auto ret = decodemgr.decodeImage(scaled_img, use_nn_detector_, candidate_results,
++                                             zxing_points);
+             if (ret == 0) {
+-                for(size_t i = 0; i <zxing_points.size(); i++){
+-                    vector<Point2f> points_qr = zxing_points[i];
+-                    for (auto&& pt: points_qr) {
++                for (size_t i = 0; i < candidate_results.size(); i++) {
++                    vector<Point2f> points_qr;
++                    if (i < zxing_points.size()) {
++                        points_qr = zxing_points[i];
++                    }
++                    for (auto&& pt : points_qr) {
+                         pt /= cur_scale;
+                     }
+ 
+-                    if (use_nn_detector_)
++                    if (use_nn_detector_ && points_qr.size() >= 4) {
+                         points_qr = aligner.warpBack(points_qr);
+-                    for (int j = 0; j < 4; ++j) {
+-                        point.at<float>(j, 0) = points_qr[j].x;
+-                        point.at<float>(j, 1) = points_qr[j].y;
+                     }
+-                    // try to find duplicate qr corners
++
+                     bool isDuplicate = false;
+-                    for (const auto &tmp_points: check_points) {
+-                        const float eps = 10.f;
+-                        for (size_t j = 0; j < tmp_points.size(); j++) {
+-                            if (abs(tmp_points[j].x - points_qr[j].x) < eps &&
+-                                abs(tmp_points[j].y - points_qr[j].y) < eps) {
+-                                isDuplicate = true;
++                    if (points_qr.size() >= 4) {
++                        Point2f center(0.f, 0.f);
++                        for (int j = 0; j < 4; ++j) {
++                            center += points_qr[j];
++                        }
++                        center *= 0.25f;
++                        for (size_t k = 0; k < check_points.size(); ++k) {
++                            const auto& previous = check_points[k];
++                            if (k >= decode_results.size() ||
++                                decode_results[k] != candidate_results[i] || previous.size() < 4) {
++                                continue;
+                             }
+-                            else {
+-                                isDuplicate = false;
++                            Point2f previous_center(0.f, 0.f);
++                            for (int j = 0; j < 4; ++j) {
++                                previous_center += previous[j];
++                            }
++                            previous_center *= 0.25f;
++                            const float dx = previous_center.x - center.x;
++                            const float dy = previous_center.y - center.y;
++                            if (dx * dx + dy * dy < 100.f) {
++                                isDuplicate = true;
+                                 break;
+                             }
+                         }
+                     }
+-                    if (isDuplicate == false) {
+-                        points.push_back(point);
+-                        check_points.push_back(points_qr);
++                    if (isDuplicate) {
++                        continue;
+                     }
+-                    else {
+-                        decode_results.erase(decode_results.begin() + i, decode_results.begin() + i + 1);
++
++                    decode_results.push_back(candidate_results[i]);
++                    if (points_qr.size() >= 4) {
++                        // Own a fresh matrix for each result. Reusing the candidate Mat would
++                        // make all returned entries share the last decoded corners.
++                        Mat result_point(4, 2, CV_32F);
++                        for (int j = 0; j < 4; ++j) {
++                            result_point.at<float>(j, 0) = points_qr[j].x;
++                            result_point.at<float>(j, 1) = points_qr[j].y;
++                        }
++                        points.push_back(result_point);
++                    } else {
++                        points.push_back(Mat());
+                     }
++                    check_points.push_back(points_qr);
+                 }
+                 break;
+             }
+@@ -244,4 +270,4 @@
+     return {0.5, 1.0};
+ }
+ }  // namespace wechat_qrcode
+-}  // namespace cv
+\ No newline at end of file
++}  // namespace cv
+diff --git a/modules/wechat_qrcode/src/zxing/common/bytematrix.cpp b/modules/wechat_qrcode/src/zxing/common/bytematrix.cpp
+--- a/modules/wechat_qrcode/src/zxing/common/bytematrix.cpp
++++ b/modules/wechat_qrcode/src/zxing/common/bytematrix.cpp
+@@ -26,14 +26,23 @@
+     }
+ }
+ 
+-ByteMatrix::ByteMatrix(int dimension) { init(dimension, dimension); }
++ByteMatrix::ByteMatrix(int dimension)
++    : bytes(nullptr), width(0), height(0), row_offsets(nullptr) {
++    init(dimension, dimension);
++}
+ 
+-ByteMatrix::ByteMatrix(int _width, int _height) { init(_width, _height); }
++ByteMatrix::ByteMatrix(int _width, int _height)
++    : bytes(nullptr), width(0), height(0), row_offsets(nullptr) {
++    init(_width, _height);
++}
+ 
+-ByteMatrix::ByteMatrix(int _width, int _height, ArrayRef<char> source) {
++ByteMatrix::ByteMatrix(int _width, int _height, ArrayRef<char> source)
++    : bytes(nullptr), width(0), height(0), row_offsets(nullptr) {
+     init(_width, _height);
+-    int size = _width * _height;
+-    memcpy(&bytes[0], &source[0], size);
++    if (bytes != nullptr) {
++        const size_t size = _width * _height;
++        memcpy(&bytes[0], &source[0], size);
++    }
+ }
+ 
+ ByteMatrix::~ByteMatrix() {
+diff --git a/modules/wechat_qrcode/src/zxing/common/unicomblock.cpp b/modules/wechat_qrcode/src/zxing/common/unicomblock.cpp
+--- a/modules/wechat_qrcode/src/zxing/common/unicomblock.cpp
++++ b/modules/wechat_qrcode/src/zxing/common/unicomblock.cpp
+@@ -26,7 +26,7 @@
+ 
+ void UnicomBlock::Reset(Ref<BitMatrix> poImage) {
+     m_poImage = poImage;
+-    memset(&m_vcIndex[0], 0, m_vcIndex.size() * sizeof(short));
++    memset(&m_vcIndex[0], 0, m_vcIndex.size() * sizeof(m_vcIndex[0]));
+     m_iNowIdx = 0;
+ }
+ 
+diff --git a/modules/wechat_qrcode/src/zxing/qrcode/detector/finder_pattern_finder.cpp b/modules/wechat_qrcode/src/zxing/qrcode/detector/finder_pattern_finder.cpp
+--- a/modules/wechat_qrcode/src/zxing/qrcode/detector/finder_pattern_finder.cpp
++++ b/modules/wechat_qrcode/src/zxing/qrcode/detector/finder_pattern_finder.cpp
+@@ -1065,8 +1065,6 @@
+         stateCountTotal = stateCountTotal + stateCount[0] + stateCount[3];
+     }
+     float estimatedHorizontalModuleSize = (float)stateCountTotal / 7.0f;
+-
+-    float estimatedVerticalModuleSize;
+ 
+     // try different size according to the estimatedHorizontalModuleSize
+     float tolerateModuleSize =
+\ No newline at end of file
+@@ -1083,6 +1081,7 @@
+     for (int k = 0; k < CENTER_CHECK_TIME; k++) {
+         float possibleCenterJ = possbileCenterJs[k];
+         if (possibleCenterJ < 0 || possibleCenterJ >= image_width) continue;
++        float estimatedVerticalModuleSize = 0;
+         float centerI = crossCheckVertical(i, (size_t)possibleCenterJ, stateCount[2],
+                                            stateCountTotal, estimatedVerticalModuleSize);
+ 
+\ No newline at end of file
+diff --git a/modules/wechat_qrcode/src/zxing/qrcode/qrcode_reader.cpp b/modules/wechat_qrcode/src/zxing/qrcode/qrcode_reader.cpp
+--- a/modules/wechat_qrcode/src/zxing/qrcode/qrcode_reader.cpp
++++ b/modules/wechat_qrcode/src/zxing/qrcode/qrcode_reader.cpp
+@@ -49,7 +49,8 @@
+         Ref<BitMatrix> invertedMatrix = image->getInvertedMatrix(err_handler);
+         if (err_handler.ErrCode() || invertedMatrix == NULL) return result_list;
+         vector<Ref<Result>> tmp_rst = decodeMore(image, invertedMatrix, hints, err_handler);
+-        if (err_handler.ErrCode() || tmp_rst.empty()) return tmp_rst;
++        if (err_handler.ErrCode() || tmp_rst.empty()) return result_list;
++        return tmp_rst;
+     }
+ 
+     return rst;
