@@ -1,6 +1,6 @@
 # 版本记录
 
-## v0.1.0 (2026-12-08)
+## v0.1.0 (2026-12-16)
 
 - 首版 HarmonyOS 微信二维码识别 HAR。
 - 内置 WeChatQRCode、ZXing 和四个 Caffe 模型。

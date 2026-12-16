@@ -7,6 +7,7 @@
 #include "core/qr_engine.h"
 
 using ohos_wechat_qrcode::Frame;
+using ohos_wechat_qrcode::Point;
 using ohos_wechat_qrcode::PixelFormat;
 using ohos_wechat_qrcode::QrError;
 using ohos_wechat_qrcode::QrResult;
@@ -255,7 +256,9 @@ struct DetectContext {
     bool hasCrop = false;
     Rect crop;
     float scaleFactor = -1.f;
+    bool includeCandidates = false;
     std::vector<QrResult> results;
+    std::vector<std::vector<Point>> candidates;
     int errorCode = 0;
     std::string errorMessage;
 };
@@ -271,7 +274,10 @@ void ExecuteDetect(napi_env env, void* data) {
         frame.stride = context->stride;
         frame.format = context->format;
         context->results = ohos_wechat_qrcode::QrEngine::instance().detect(
-            frame, context->hasCrop ? &context->crop : nullptr, context->scaleFactor);
+            frame,
+            context->hasCrop ? &context->crop : nullptr,
+            context->scaleFactor,
+            context->includeCandidates ? &context->candidates : nullptr);
     } catch (const QrError& error) {
         context->errorCode = error.code();
         context->errorMessage = error.what();
@@ -339,24 +345,54 @@ napi_value MakeResult(napi_env env, const QrResult& result) {
     return object;
 }
 
+napi_value MakeResultsArray(napi_env env, const std::vector<QrResult>& results) {
+    napi_value array;
+    napi_create_array_with_length(env, results.size(), &array);
+    for (size_t i = 0; i < results.size(); ++i) {
+        napi_set_element(env, array, i, MakeResult(env, results[i]));
+    }
+    return array;
+}
+
+napi_value MakeCandidatesArray(
+    napi_env env,
+    const std::vector<std::vector<Point>>& candidates) {
+    napi_value array;
+    napi_create_array_with_length(env, candidates.size(), &array);
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        napi_value quad;
+        napi_create_array_with_length(env, candidates[i].size(), &quad);
+        for (size_t j = 0; j < candidates[i].size(); ++j) {
+            napi_set_element(
+                env, quad, j, MakePoint(env, candidates[i][j].x, candidates[i][j].y));
+        }
+        napi_set_element(env, array, i, quad);
+    }
+    return array;
+}
+
 void CompleteDetect(napi_env env, napi_status status, void* data) {
     std::unique_ptr<DetectContext> context(static_cast<DetectContext*>(data));
     if (context->errorCode != 0) {
         Reject(env, context->deferred, context->errorCode, context->errorMessage);
+    } else if (!context->includeCandidates) {
+        napi_resolve_deferred(env, context->deferred,
+                              MakeResultsArray(env, context->results));
     } else {
-        napi_value array;
-        napi_create_array_with_length(env, context->results.size(), &array);
-        for (size_t i = 0; i < context->results.size(); ++i) {
-            napi_set_element(env, array, i, MakeResult(env, context->results[i]));
-        }
-        napi_resolve_deferred(env, context->deferred, array);
+        napi_value outcome;
+        napi_create_object(env, &outcome);
+        napi_set_named_property(env, outcome, "results",
+                               MakeResultsArray(env, context->results));
+        napi_set_named_property(env, outcome, "candidates",
+                               MakeCandidatesArray(env, context->candidates));
+        napi_resolve_deferred(env, context->deferred, outcome);
     }
     if (context->work != nullptr) {
         napi_delete_async_work(env, context->work);
     }
 }
 
-napi_value Detect(napi_env env, napi_callback_info info) {
+napi_value DetectInternal(napi_env env, napi_callback_info info, bool includeCandidates) {
     size_t argc = 1;
     napi_value argv[1] = {nullptr};
     if (napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr) != napi_ok || argc < 1) {
@@ -365,6 +401,7 @@ napi_value Detect(napi_env env, napi_callback_info info) {
     }
 
     auto context = std::make_unique<DetectContext>();
+    context->includeCandidates = includeCandidates;
     try {
         napi_value object = argv[0];
         context->bytes = GetArrayBufferCopy(env, GetProperty(env, object, "data"));
@@ -408,6 +445,14 @@ napi_value Detect(napi_env env, napi_callback_info info) {
     return promise;
 }
 
+napi_value Detect(napi_env env, napi_callback_info info) {
+    return DetectInternal(env, info, false);
+}
+
+napi_value DetectWithCandidates(napi_env env, napi_callback_info info) {
+    return DetectInternal(env, info, true);
+}
+
 napi_value IsReady(napi_env env, napi_callback_info info) {
     napi_value value;
     napi_get_boolean(env, ohos_wechat_qrcode::QrEngine::instance().isReady(), &value);
@@ -418,6 +463,8 @@ napi_value InitModule(napi_env env, napi_value exports) {
     napi_property_descriptor descriptors[] = {
         {"initModels", nullptr, InitModels, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"detect", nullptr, Detect, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"detectWithCandidates", nullptr, DetectWithCandidates, nullptr, nullptr, nullptr,
+         napi_default, nullptr},
         {"isReady", nullptr, IsReady, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(descriptors) / sizeof(descriptors[0]), descriptors);

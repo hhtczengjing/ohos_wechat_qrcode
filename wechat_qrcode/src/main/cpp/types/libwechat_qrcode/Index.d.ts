@@ -10,6 +10,11 @@ export interface NativeQrResult {
   center: NativeQrPoint | null;
 }
 
+export interface NativeQrDetectOutcome {
+  results: NativeQrResult[];
+  candidates: NativeQrPoint[][];
+}
+
 export interface NativeDetectOptions {
   data: ArrayBuffer;
   width: number;
@@ -32,5 +37,9 @@ export const initModels: (
 ) => Promise<void>;
 
 export const detect: (options: NativeDetectOptions) => Promise<NativeQrResult[]>;
+
+export const detectWithCandidates: (
+  options: NativeDetectOptions
+) => Promise<NativeQrDetectOutcome>;
 
 export const isReady: () => boolean;

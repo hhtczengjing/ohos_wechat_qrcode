@@ -3,13 +3,32 @@ import { image } from '@kit.ImageKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import nativeWechatQrcode from 'libwechat_qrcode.so';
-import { QrCodeResult, QrDetectOptions, QrFrame, QrPixelFormat, QrPoint } from './types';
+import {
+  QrCodeResult,
+  QrDetectOptions,
+  QrDetectOutcome,
+  QrFrame,
+  QrPixelFormat,
+  QrPoint,
+} from './types';
 import { QrErrorCode, WeChatQrError } from './errors';
 
 interface ModelAsset {
   rawName: string;
   fileName: string;
   size: number;
+}
+
+interface NativePointLike {
+  x: number;
+  y: number;
+}
+
+interface NativeResultLike {
+  text: string;
+  rawText: ArrayBuffer;
+  points: NativePointLike[];
+  center: NativePointLike | null;
 }
 
 interface NormalizedFrame {
@@ -92,8 +111,40 @@ export class WeChatQRKit {
   }
 
   static async detectFrame(frame: QrFrame, options?: QrDetectOptions): Promise<QrCodeResult[]> {
-    const normalized = WeChatQRKit.normalizeFrame(frame, options);
+    const normalized = await WeChatQRKit.prepareDetection(frame, options);
+    try {
+      const nativeResults = await nativeWechatQrcode.detect(normalized);
+      return WeChatQRKit.mapResults(nativeResults);
+    } catch (error) {
+      throw WeChatQRKit.normalizeError(error, QrErrorCode.DECODE_FAILED);
+    }
+  }
 
+  static async detectFrameWithCandidates(frame: QrFrame,
+                                          options?: QrDetectOptions): Promise<QrDetectOutcome> {
+    const normalized = await WeChatQRKit.prepareDetection(frame, options);
+    try {
+      const outcome = await nativeWechatQrcode.detectWithCandidates(normalized);
+      const candidates: QrPoint[][] = [];
+      for (const quad of outcome.candidates) {
+        const points: QrPoint[] = [];
+        for (const point of quad) {
+          points.push({ x: point.x, y: point.y });
+        }
+        candidates.push(points);
+      }
+      return {
+        results: WeChatQRKit.mapResults(outcome.results),
+        candidates: candidates,
+      };
+    } catch (error) {
+      throw WeChatQRKit.normalizeError(error, QrErrorCode.DECODE_FAILED);
+    }
+  }
+
+  private static async prepareDetection(frame: QrFrame,
+                                         options?: QrDetectOptions): Promise<NormalizedFrame> {
+    const normalized = WeChatQRKit.normalizeFrame(frame, options);
     if (WeChatQRKit.initPromise !== undefined) {
       try {
         await WeChatQRKit.initPromise;
@@ -105,26 +156,24 @@ export class WeChatQRKit {
       throw new WeChatQrError(QrErrorCode.NOT_INITIALIZED,
         'Call WeChatQRKit.init(context) before recognition');
     }
+    return normalized;
+  }
 
-    try {
-      const nativeResults = await nativeWechatQrcode.detect(normalized);
-      const results: QrCodeResult[] = [];
-      for (const item of nativeResults) {
-        const points: QrPoint[] = [];
-        for (const point of item.points) {
-          points.push({ x: point.x, y: point.y });
-        }
-        results.push({
-          text: item.text,
-          rawText: new Uint8Array(item.rawText),
-          points: points,
-          center: item.center === null ? null : { x: item.center.x, y: item.center.y },
-        });
+  private static mapResults(nativeResults: NativeResultLike[]): QrCodeResult[] {
+    const results: QrCodeResult[] = [];
+    for (const item of nativeResults) {
+      const points: QrPoint[] = [];
+      for (const point of item.points) {
+        points.push({ x: point.x, y: point.y });
       }
-      return results;
-    } catch (error) {
-      throw WeChatQRKit.normalizeError(error, QrErrorCode.DECODE_FAILED);
+      results.push({
+        text: item.text,
+        rawText: new Uint8Array(item.rawText),
+        points: points,
+        center: item.center === null ? null : { x: item.center.x, y: item.center.y },
+      });
     }
+    return results;
   }
 
   private static mapPixelMapFormat(format: image.PixelMapFormat): QrPixelFormat {

@@ -50,7 +50,7 @@ async function recognize(context: common.Context, pixelMap: image.PixelMap): Pro
 }
 ```
 
-未识别到二维码时，`detectPixelMap` 和 `detectFrame` 均返回空数组 `[]`，不会因此抛出 `DECODE_FAILED`。
+未识别到二维码时，`detectPixelMap` 和 `detectFrame` 均返回空数组 `[]`，不会因此抛出 `DECODE_FAILED`。需要在解码失败时获取候选二维码区域（例如相机自动拉近），可使用 `detectFrameWithCandidates`。
 
 ## API
 
@@ -62,6 +62,7 @@ async function recognize(context: common.Context, pixelMap: image.PixelMap): Pro
 | `isReady(): boolean` | 同步查询 native 引擎是否已初始化。 |
 | `detectPixelMap(pixelMap: image.PixelMap, options?: QrDetectOptions): Promise<QrCodeResult[]>` | 识别 `PixelMap`，读取失败或格式不支持时通过 Promise 拒绝。不会代调用方释放 `PixelMap`。 |
 | `detectFrame(frame: QrFrame, options?: QrDetectOptions): Promise<QrCodeResult[]>` | 识别原始像素缓冲区。参数在发起 native 任务前校验，错误通过 Promise 拒绝。 |
+| `detectFrameWithCandidates(frame: QrFrame, options?: QrDetectOptions): Promise<QrDetectOutcome>` | 同一次识别中返回解码结果 `results` 和解码完全失败时的候选四边形 `candidates`，不会重复执行检测。 |
 
 当前没有手动释放模型的公开方法。
 
@@ -103,6 +104,13 @@ async function recognize(context: common.Context, pixelMap: image.PixelMap): Pro
 | `center` | `QrPoint \| null` | 二维码中心，坐标基于原始图像；无法取得时为 `null`。 |
 
 `QrPoint` 和 `QrRect` 均使用图像像素坐标。设置 `crop` 后，返回的 `points` 和 `center` 会加上裁剪区域偏移，不需要调用方再次换算。
+
+### `QrDetectOutcome`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `results` | `QrCodeResult[]` | 成功解码的二维码，语义与 `detectFrame()` 的返回值一致。 |
+| `candidates` | `QrPoint[][]` | 解码完全失败时，检测器认为可能是二维码的四边形角点；至少有一个解码结果时为空数组。候选点不是解码结果，不能直接当作已识别内容。坐标同样基于原始图像并包含 `crop` 偏移。 |
 
 ## 错误处理
 

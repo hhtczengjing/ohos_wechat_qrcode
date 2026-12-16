@@ -72,7 +72,11 @@ bool QrEngine::isReady() const {
     return ready_.load();
 }
 
-std::vector<QrResult> QrEngine::detect(const Frame& frame, const Rect* crop, float scaleFactor) {
+std::vector<QrResult> QrEngine::detect(
+    const Frame& frame,
+    const Rect* crop,
+    float scaleFactor,
+    std::vector<std::vector<Point>>* candidates) {
     if (!std::isfinite(scaleFactor) ||
         (scaleFactor != -1.f && !(scaleFactor > 0.f && scaleFactor <= 1.f))) {
         throw QrError(ERR_INVALID_ARGUMENT, "scaleFactor must be -1 or in (0, 1]");
@@ -91,6 +95,9 @@ std::vector<QrResult> QrEngine::detect(const Frame& frame, const Rect* crop, flo
     }
 
     try {
+        if (candidates != nullptr) {
+            candidates->clear();
+        }
         detector_->setScaleFactor(scaleFactor);
         std::vector<cv::Mat> cornerMats;
         const std::vector<std::string> texts = detector_->detectAndDecode(gray, cornerMats);
@@ -104,6 +111,19 @@ std::vector<QrResult> QrEngine::detect(const Frame& frame, const Rect* crop, flo
                 result.points = extractCorners(cornerMats[i], offsetX, offsetY);
             }
             results.push_back(std::move(result));
+        }
+
+        // When every decode fails, the second detectAndDecode output still contains
+        // raw detector proposals. Expose them for camera auto-zoom without treating
+        // them as decoded QR results.
+        if (candidates != nullptr && texts.empty()) {
+            candidates->reserve(cornerMats.size());
+            for (const cv::Mat& cornerMat : cornerMats) {
+                std::vector<Point> points = extractCorners(cornerMat, offsetX, offsetY);
+                if (points.size() == 4) {
+                    candidates->push_back(std::move(points));
+                }
+            }
         }
         return results;
     } catch (const cv::Exception& error) {

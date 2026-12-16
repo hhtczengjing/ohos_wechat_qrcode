@@ -23,7 +23,11 @@ public:
 
     bool isReady() const;
 
-    std::vector<QrResult> detect(const Frame& frame, const Rect* crop, float scaleFactor);
+    std::vector<QrResult> detect(
+        const Frame& frame,
+        const Rect* crop,
+        float scaleFactor,
+        std::vector<std::vector<Point>>* candidates = nullptr);
 
 private:
     QrEngine() = default;

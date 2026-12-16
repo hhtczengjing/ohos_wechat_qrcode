@@ -7,4 +7,5 @@ export {
   QrFrame,
   QrDetectOptions,
   QrCodeResult,
+  QrDetectOutcome,
 } from './src/main/ets/types';

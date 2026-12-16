@@ -37,3 +37,13 @@ export interface QrCodeResult {
   points: QrPoint[];
   center: QrPoint | null;
 }
+
+export interface QrDetectOutcome {
+  /** Successfully decoded QR codes. */
+  results: QrCodeResult[];
+  /**
+   * Raw detector quads in original-image coordinates. Empty when at least one
+   * code was decoded or the detector found no plausible QR region.
+   */
+  candidates: QrPoint[][];
+}
