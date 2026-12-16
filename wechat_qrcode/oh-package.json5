@@ -1,0 +1,14 @@
+{
+  "name": "@devzeng/wechat_qrcode",
+  "version": "0.1.0",
+  "description": "WeChat QR code recognition library for HarmonyOS.",
+  "keywords": [ "qrcode", "wechat", "scan" ],
+  "main": "Index.ets",
+  "author": "zengjing <hhtczengjing@gmail.com>",
+  "license": "MIT",
+  "homepage": "https://github.com/hhtczengjing/ohos_wechat_qrcode",
+  "repository": "https://github.com/hhtczengjing/ohos_wechat_qrcode.git",
+  "dependencies": {
+    "libwechat_qrcode.so": "file:./src/main/cpp/types/libwechat_qrcode"
+  }
+}

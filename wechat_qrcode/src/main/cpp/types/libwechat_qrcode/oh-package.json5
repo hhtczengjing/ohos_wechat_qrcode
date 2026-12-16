@@ -1,0 +1,6 @@
+{
+  "name": "libwechat_qrcode.so",
+  "types": "./Index.d.ts",
+  "version": "1.0.0",
+  "description": "Native NAPI declarations for libwechat_qrcode.so."
+}

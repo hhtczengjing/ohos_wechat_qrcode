@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "Demo for the WeChat QR recognition library.",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@devzeng/wechat_qrcode": "file:../wechat_qrcode"
+  }
+}
