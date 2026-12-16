@@ -3,10 +3,11 @@ import { image } from '@kit.ImageKit';
 import { abilityDelegatorRegistry } from '@kit.TestKit';
 import { describe, it, expect } from '@ohos/hypium';
 import { QrCodeResult, QrDetectOptions, WeChatQRKit, WeChatQrError } from '@devzeng/wechat_qrcode';
+import { ASCII_EXPECTED_TEXT, UTF8_EXPECTED_TEXT } from '../../../main/ets/demo/QrDemoModel';
 
 const context: common.Context = abilityDelegatorRegistry.getAbilityDelegator().getAppContext();
-const ASCII_TEXT = 'https://example.com/scankit?from=ohos';
-const UTF8_TEXT = '鸿蒙微信二维码识别';
+const ASCII_TEXT = ASCII_EXPECTED_TEXT;
+const UTF8_TEXT = UTF8_EXPECTED_TEXT;
 
 async function loadPixelMap(name: string): Promise<image.PixelMap> {
   const bytes = await context.resourceManager.getRawFileContent(name);

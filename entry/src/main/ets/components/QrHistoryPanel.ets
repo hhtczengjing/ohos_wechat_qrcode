@@ -1,4 +1,5 @@
 import { QrDetectionRun, QrResultView, RESULT_COLORS } from '../demo/QrDemoModel';
+import { QrComparisonCard } from './QrComparisonCard';
 import { QrResultCard } from './QrResultCard';
 
 @Component
@@ -53,6 +54,12 @@ export struct QrHistoryPanel {
               .fontWeight(FontWeight.Medium)
               .fontColor('#222222')
               .layoutWeight(1)
+            Text(entry.comparison.passed ? '通过' : '不通过')
+              .fontSize(11)
+              .fontColor(entry.comparison.passed ? '#15803D' : '#D92D20')
+              .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+              .backgroundColor(entry.comparison.passed ? '#E5F4EA' : '#FEE4E2')
+              .borderRadius(8)
             Text(entry.timeLabel)
               .fontSize(12)
               .fontColor('#888888')
@@ -70,10 +77,16 @@ export struct QrHistoryPanel {
             .width('100%')
 
           if (this.expandedId === entry.id) {
+            QrComparisonCard({
+              expectedTexts: entry.expectedTexts,
+              comparison: entry.comparison,
+              showExpected: true,
+            })
             ForEach(entry.results, (result: QrResultView, index: number) => {
               QrResultCard({
                 index: index,
                 color: RESULT_COLORS[index % RESULT_COLORS.length],
+                matched: entry.comparison.resultMatched[index],
                 result: result,
               })
             }, (result: QrResultView, index: number): string => `${entry.id}-${index}`)

@@ -3,13 +3,17 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { QrDetectOptions, QrRect, WeChatQRKit, WeChatQrError } from '@devzeng/wechat_qrcode';
 import {
   CropPresetId,
+  QrComparison,
   QrDetectionRun,
   QrResultView,
   QrSample,
   QR_SAMPLES,
   SampleId,
+  compareQrTexts,
+  emptyQrComparison,
   findSample,
   formatClock,
+  formatPayloadLiteral,
   formatScale,
   prependHistory,
   toResultViews,
@@ -24,6 +28,7 @@ import {
 } from '../demo/QrGeometry';
 import { decodeSamplePixelMap, loadSampleSize } from '../demo/QrSampleLoader';
 import { QrImagePreview } from '../components/QrImagePreview';
+import { QrComparisonCard } from '../components/QrComparisonCard';
 import { QrResultCard } from '../components/QrResultCard';
 import { QrHistoryPanel } from '../components/QrHistoryPanel';
 import { image } from '@kit.ImageKit';
@@ -51,6 +56,8 @@ struct Index {
   @State private currentRunId: number = 0;
   @State private currentResults: QrResultView[] = [];
   @State private currentElapsedMs: number = 0;
+  @State private currentExpectedTexts: string[] = [];
+  @State private currentComparison: QrComparison = emptyQrComparison();
   @State private history: QrDetectionRun[] = [];
 
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
@@ -91,6 +98,8 @@ struct Index {
     this.hasCurrentRun = false;
     this.currentResults = [];
     this.currentElapsedMs = 0;
+    this.currentExpectedTexts = [];
+    this.currentComparison = emptyQrComparison();
   }
 
   private selectSample(id: SampleId): void {
@@ -184,6 +193,8 @@ struct Index {
 
     const token = ++this.runToken;
     const sample = this.currentSample();
+    const expectedTexts = sample.expectedTexts.slice();
+    const requireAllExpected = expectedTexts.length === 0 || this.cropPresetId === 'full';
     const options: QrDetectOptions = {};
     if (this.cropPresetId !== 'full' && this.cropRect !== null) {
       options.crop = this.cropRect;
@@ -221,12 +232,22 @@ struct Index {
       }
 
       const views = toResultViews(results);
+      const actualTexts: string[] = [];
+      for (let i = 0; i < views.length; i++) {
+        actualTexts.push(views[i].text);
+      }
+      const comparison = compareQrTexts(actualTexts, expectedTexts, requireAllExpected);
       const runId = this.nextRunId++;
       this.currentRunId = runId;
       this.currentResults = views;
       this.currentElapsedMs = elapsed;
+      this.currentExpectedTexts = expectedTexts;
+      this.currentComparison = comparison;
       this.hasCurrentRun = true;
-      this.statusText = views.length > 0 ? `识别完成：${views.length} 个结果` : '未识别到二维码';
+      const verdict = comparison.passed ? '内容比对通过' : '内容比对不通过';
+      this.statusText = views.length > 0
+        ? `识别完成：${views.length} 个结果 · ${verdict}`
+        : `未识别到二维码 · ${verdict}`;
 
       const run: QrDetectionRun = {
         id: runId,
@@ -236,6 +257,8 @@ struct Index {
         scaleLabel: scaleLabel,
         elapsedMs: elapsed,
         results: views,
+        expectedTexts: expectedTexts,
+        comparison: comparison,
       };
       this.history = prependHistory(this.history, run);
     } catch (error) {
@@ -285,6 +308,48 @@ struct Index {
     }
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
+    .width('100%')
+  }
+
+  @Builder
+  expectedContent() {
+    Column({ space: 8 }) {
+      Text('真实内容（内置预期）')
+        .fontSize(15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#222222')
+        .width('100%')
+
+      if (this.currentSample().expectedTexts.length === 0) {
+        Text('预期 0 个二维码；出现任何识别结果都会判为不通过。')
+          .fontSize(13)
+          .fontColor('#555555')
+          .width('100%')
+      } else {
+        ForEach(this.currentSample().expectedTexts, (expected: string, index: number) => {
+          Row({ space: 8 }) {
+            Text(`${index + 1}.`)
+              .fontSize(13)
+              .fontColor('#888888')
+              .width(20)
+            Text(formatPayloadLiteral(expected))
+              .fontSize(13)
+              .fontColor('#333333')
+              .textAlign(TextAlign.Start)
+              .copyOption(CopyOptions.LocalDevice)
+              .layoutWeight(1)
+          }
+          .width('100%')
+        }, (expected: string, index: number): string => `${this.selectedSampleId}-expected-${index}`)
+
+        Text(this.cropPresetId === 'full'
+          ? '严格逐字符比较；全图的内容、数量和重复次数需完全一致。'
+          : '严格逐字符比较；只校验当前裁剪区域内的结果，不要求找出区域外的二维码。')
+          .fontSize(12)
+          .fontColor('#777777')
+          .width('100%')
+      }
+    }
     .width('100%')
   }
 
@@ -432,6 +497,7 @@ struct Index {
           .width('100%')
 
         this.cropControls()
+        this.expectedContent()
         this.scaleControls()
         this.overlayControls()
 
@@ -449,6 +515,12 @@ struct Index {
           .width('100%')
 
         if (this.hasCurrentRun) {
+          QrComparisonCard({
+            expectedTexts: this.currentExpectedTexts,
+            comparison: this.currentComparison,
+            showExpected: false,
+          })
+
           Text(`识别耗时：${this.currentElapsedMs} ms，结果数：${this.currentResults.length}`)
             .fontSize(14)
             .fontColor('#333333')
@@ -457,7 +529,9 @@ struct Index {
 
         if (this.hasCurrentRun && this.currentResults.length === 0) {
           Column() {
-            Text('未识别到二维码')
+            Text(this.currentComparison.passed && this.currentExpectedTexts.length === 0
+              ? '未识别到二维码，符合预期'
+              : '未识别到二维码')
               .fontSize(15)
               .fontColor('#555555')
             Text('可尝试切换全图、调整裁剪区域或放大缩放因子。')
@@ -475,6 +549,7 @@ struct Index {
           QrResultCard({
             index: index,
             color: RESULT_COLORS[index % RESULT_COLORS.length],
+            matched: this.currentComparison.resultMatched[index],
             result: result,
           })
         }, (result: QrResultView, index: number): string => `${this.currentRunId}-${index}`)

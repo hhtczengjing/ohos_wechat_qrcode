@@ -4,6 +4,7 @@ import { QrResultView, formatPoint } from '../demo/QrDemoModel';
 export struct QrResultCard {
   @Prop index: number = 0;
   @Prop color: string = '#0A59F7';
+  @Prop matched: boolean = false;
   @Prop result: QrResultView = {
     text: '',
     rawByteCount: 0,
@@ -33,7 +34,13 @@ export struct QrResultCard {
           .fontWeight(FontWeight.Medium)
           .fontColor('#222222')
         Blank()
-        Text(`${this.result.rawByteCount} bytes`)
+        Text(this.matched ? '内容一致' : '非预期结果')
+          .fontSize(11)
+          .fontColor(this.matched ? '#15803D' : '#D92D20')
+          .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+          .backgroundColor(this.matched ? '#E5F4EA' : '#FEE4E2')
+          .borderRadius(8)
+        Text(`${this.result.rawByteCount} B`)
           .fontSize(12)
           .fontColor('#888888')
       }
