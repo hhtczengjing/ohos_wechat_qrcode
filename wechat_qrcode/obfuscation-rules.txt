@@ -20,4 +20,6 @@
 -enable-property-obfuscation
 -enable-toplevel-obfuscation
 -enable-filename-obfuscation
--enable-export-obfuscation
+
+# Exported library API names and members must remain stable for consumers.
+# Do not enable -enable-export-obfuscation unless every public symbol is kept.
